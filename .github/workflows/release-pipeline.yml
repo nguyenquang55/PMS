@@ -120,25 +120,32 @@ jobs:
         run: mvn -B -ntp jacoco:check@jacoco-check
 
       - name: "[CHK-SUP-01] Trivy Secret Scan"
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: fs
-          scan-ref: ${{ inputs.rootDir }}
-          scanners: secret
-          exit-code: "1"
-          skip-dirs: target,node_modules,dist
+        run: |
+          docker run --rm \
+            -v "${PWD}:/src:ro" \
+            -v trivy-cache:/root/.cache/trivy \
+            -w /src \
+            ghcr.io/aquasecurity/trivy:0.76.1 \
+            fs --scanners secret --exit-code 1 \
+            --skip-dirs "${ROOT_DIR}/target" \
+            --skip-dirs "${ROOT_DIR}/node_modules" \
+            --skip-dirs "${ROOT_DIR}/dist" \
+            "${ROOT_DIR}"
 
       - name: "[CHK-SUP-02] Trivy SCA Scan"
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: fs
-          scan-ref: ${{ inputs.rootDir }}
-          scanners: vuln
-          severity: CRITICAL
-          ignore-unfixed: true
-          trivyignores: ${{ inputs.rootDir }}/.trivyignore
-          exit-code: "1"
-          skip-dirs: target,node_modules,dist
+        run: |
+          docker run --rm \
+            -v "${PWD}:/src:ro" \
+            -v "${HOME}/.m2:/root/.m2:ro" \
+            -v trivy-cache:/root/.cache/trivy \
+            -w /src \
+            ghcr.io/aquasecurity/trivy:0.76.1 \
+            fs --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            --ignorefile "${ROOT_DIR}/.trivyignore" \
+            --skip-dirs "${ROOT_DIR}/target" \
+            --skip-dirs "${ROOT_DIR}/node_modules" \
+            --skip-dirs "${ROOT_DIR}/dist" \
+            "${ROOT_DIR}"
 
       - name: "[CHK-SUP-03] Semgrep SAST"
         run: |
@@ -148,14 +155,18 @@ jobs:
 
       - name: "[CHK-SUP-09] License Scan"
         continue-on-error: true
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: fs
-          scan-ref: ${{ inputs.rootDir }}
-          scanners: license
-          severity: HIGH,CRITICAL
-          exit-code: "1"
-          skip-dirs: target,node_modules,dist
+        run: |
+          docker run --rm \
+            -v "${PWD}:/src:ro" \
+            -v "${HOME}/.m2:/root/.m2:ro" \
+            -v trivy-cache:/root/.cache/trivy \
+            -w /src \
+            ghcr.io/aquasecurity/trivy:0.76.1 \
+            fs --scanners license --severity HIGH,CRITICAL --exit-code 1 \
+            --skip-dirs "${ROOT_DIR}/target" \
+            --skip-dirs "${ROOT_DIR}/node_modules" \
+            --skip-dirs "${ROOT_DIR}/dist" \
+            "${ROOT_DIR}"
 
       - name: "[CHK-SUP-10] Dockerfile Lint"
         continue-on-error: true
