@@ -16,6 +16,9 @@ RUN npm run build
 
 # Production stage (non-root UID 101, supports /etc/nginx/templates/*.template envsubst)
 FROM nginxinc/nginx-unprivileged:alpine
+USER root
+RUN apk upgrade --no-cache
+USER 101
 ARG REVISION=dev
 LABEL org.opencontainers.image.title="pms-frontend" \
       org.opencontainers.image.revision="${REVISION}"

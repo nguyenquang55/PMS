@@ -21,51 +21,34 @@ Tài liệu cấu hình 2 dịch vụ monorepo (`pms-backend` và `pms-frontend`
 ## 2. Bootstrap hạ tầng K8s (Kind cục bộ)
 
 ### 2.1 `pms-backend` (`pms-backend-staging`)
-1. Mở modal **Khởi tạo hạ tầng K8s**:
+1. Đăng ký Service với:
+   - `Xác minh phiên bản (CHK-RUN-04)`: `Spring Actuator (/actuator/info)`
+   - `Nền tảng image yêu cầu (CHK-BLD-05)`: `linux/amd64` (hoặc `linux/amd64 + linux/arm64`)
+2. Mở modal **Khởi tạo hạ tầng K8s (1-Click)**:
    - `NodePort`: `30086`, `Container Port`: `8080`, `Replicas`: `1`
-   - `Initial Image`: **`nginxinc/nginx-unprivileged:alpine`** *(không dùng `nginx:alpine` vì chạy `root` sẽ lỗi `CreateContainerConfigError`)*
-   - Bật **Khởi tạo PostgreSQL 16**, `Database Name`: `pms`
+   - `Initial Image`: **`nginxinc/nginx-unprivileged:alpine`** *(đã là mặc định)*
+   - Bật **Khởi tạo PostgreSQL 16**, `Database Name`: `pms`, **Định dạng `DATABASE_URL`**: **`JDBC`** *(tự sinh `DATABASE_URL`, `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` khớp `DatabaseConfig` của PMS mà không cần patch tay!)*
+   - Bấm nút **Preset JVM / Spring** (`CPU Limit: 1000m`, `Memory Limit: 1Gi`, `Startup Probe: 150s`)
+   - Mở mục **Biến môi trường & Secret ứng dụng** → điền vào ô **Env Vars (ConfigMap)**:
+     ```env
+     SPRING_PROFILES_ACTIVE=prod
+     APP_FRONTEND_URL=http://localhost:30087
+     CORS_ALLOWED_ORIGINS=http://localhost:30087
+     ```
    - Nếu package GHCR ở chế độ private: nhập GHCR username + PAT (`read:packages`)
-2. Chạy lệnh `kind-proxy-30086` do hệ thống gợi ý sau khi bootstrap.
-3. Patch Secret & Deployment để khớp `DatabaseConfig` của PMS (ưu tiên `DATABASE_URL`, không dùng chuỗi Npgsql `Host=postgres;...` và tắt TLS cho Postgres nội bộ) và tăng thời gian khởi động cho Flyway:
-
-```powershell
-# 1) Đọc mật khẩu Postgres đã sinh
-$pwd = docker exec devops-control-plane kubectl --kubeconfig=/etc/kubernetes/admin.conf `
-  -n pms-backend-staging get secret pms-backend-db-secret -o jsonpath='{.data.POSTGRES_PASSWORD}'
-$plainPwd = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($pwd))
-
-# 2) Patch DATABASE_URL sang định dạng postgresql://...?sslmode=disable
-$patchJson = "{""stringData"":{""DATABASE_URL"":""postgresql://appuser:${plainPwd}@postgres:5432/pms?sslmode=disable""}}"
-docker exec devops-control-plane kubectl --kubeconfig=/etc/kubernetes/admin.conf `
-  -n pms-backend-staging patch secret pms-backend-db-secret --type merge -p $patchJson
-
-# 3) Thiết lập biến môi trường runtime (link email + CORS trỏ về staging FE, không trỏ Vercel nhóm)
-docker exec devops-control-plane kubectl --kubeconfig=/etc/kubernetes/admin.conf `
-  -n pms-backend-staging set env deployment/pms-backend `
-  SPRING_PROFILES_ACTIVE=prod `
-  APP_FRONTEND_URL=http://localhost:30087 `
-  CORS_ALLOWED_ORIGINS=http://localhost:30087
-
-# 4) Tăng RAM limit (1Gi) và thêm startupProbe chờ tối đa 180s cho 23 migration Flyway
-$deployPatch = '{"spec":{"template":{"spec":{"containers":[{"name":"pms-backend","resources":{"requests":{"cpu":"250m","memory":"512Mi"},"limits":{"cpu":"1000m","memory":"1Gi"}},"startupProbe":{"httpGet":{"path":"/api/health","port":8080},"periodSeconds":5,"failureThreshold":36}}]}}}}'
-docker exec devops-control-plane kubectl --kubeconfig=/etc/kubernetes/admin.conf `
-  -n pms-backend-staging patch deployment pms-backend --type strategic -p $deployPatch
-```
+3. Chạy lệnh `kind-proxy-30086` do hệ thống gợi ý sau khi bootstrap.
 
 ### 2.2 `pms-frontend` (`pms-frontend-staging`)
-1. Mở modal **Khởi tạo hạ tầng K8s**:
+1. Đăng ký Service với:
+   - `smokeEndpoints`: `/`
+   - `Xác minh phiên bản (CHK-RUN-04)`: `K8s Image Digest` *(hoặc `Spring Actuator (/actuator/info)` đều tương thích)*
+2. Mở modal **Khởi tạo hạ tầng K8s (1-Click)**:
    - `NodePort`: `30087`, `Container Port`: `8080`, `Replicas`: `1`
    - `Initial Image`: **`nginxinc/nginx-unprivileged:alpine`**
    - **Tắt** Khởi tạo PostgreSQL 16
    - Nhập GHCR username + PAT nếu package private
-2. Chạy lệnh `kind-proxy-30087` do hệ thống gợi ý.
-3. Không cần patch env cho Staging (image mặc định đã trỏ `BACKEND_UPSTREAM=http://pms-backend.pms-backend-staging.svc.cluster.local:8080`). Khi lên Production, đổi upstream bằng:
-
-```bash
-kubectl -n pms-frontend-prod set env deployment/pms-frontend \
-  BACKEND_UPSTREAM=http://pms-backend.pms-backend-prod.svc.cluster.local:8080
-```
+3. Chạy lệnh `kind-proxy-30087` do hệ thống gợi ý.
+4. Không cần patch env cho Staging (image mặc định đã trỏ `BACKEND_UPSTREAM=http://pms-backend.pms-backend-staging.svc.cluster.local:8080`). Khi lên Production, thêm Env Var `BACKEND_UPSTREAM=http://pms-backend.pms-backend-prod.svc.cluster.local:8080` ngay trong modal Bootstrap.
 
 ## 3. Cấu hình tích hợp bên thứ 3
 
