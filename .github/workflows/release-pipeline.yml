@@ -123,10 +123,11 @@ jobs:
         run: |
           docker run --rm \
             -v "${PWD}:/src:ro" \
+            -v "${HOME}/.m2:/root/.m2:ro" \
             -v trivy-cache:/root/.cache/trivy \
             -w /src \
             ghcr.io/aquasecurity/trivy:0.76.1 \
-            fs --scanners secret --exit-code 1 \
+            fs --scanners secret --offline-scan --exit-code 1 \
             --skip-dirs "${ROOT_DIR}/target" \
             --skip-dirs "${ROOT_DIR}/node_modules" \
             --skip-dirs "${ROOT_DIR}/dist" \
@@ -140,7 +141,7 @@ jobs:
             -v trivy-cache:/root/.cache/trivy \
             -w /src \
             ghcr.io/aquasecurity/trivy:0.76.1 \
-            fs --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            fs --scanners vuln --offline-scan --severity CRITICAL --ignore-unfixed --exit-code 1 \
             --ignorefile "${ROOT_DIR}/.trivyignore" \
             --skip-dirs "${ROOT_DIR}/target" \
             --skip-dirs "${ROOT_DIR}/node_modules" \
@@ -162,7 +163,7 @@ jobs:
             -v trivy-cache:/root/.cache/trivy \
             -w /src \
             ghcr.io/aquasecurity/trivy:0.76.1 \
-            fs --scanners license --severity HIGH,CRITICAL --exit-code 1 \
+            fs --scanners license --offline-scan --severity HIGH,CRITICAL --exit-code 1 \
             --skip-dirs "${ROOT_DIR}/target" \
             --skip-dirs "${ROOT_DIR}/node_modules" \
             --skip-dirs "${ROOT_DIR}/dist" \
