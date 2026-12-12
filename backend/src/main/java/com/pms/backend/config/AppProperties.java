@@ -38,7 +38,7 @@ public class AppProperties {
     }
 
     public static class Jwt {
-        private String secret = "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
+        private String secret;
         private long accessTokenExpirationMs = 1800000; // 30 min
         private long refreshTokenExpirationMs = 604800000; // 7 days
 

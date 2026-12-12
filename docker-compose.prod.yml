@@ -52,6 +52,9 @@ services:
       dockerfile: Dockerfile
     container_name: epms-prod-frontend
     restart: always
+    environment:
+      - BACKEND_UPSTREAM=http://backend:8080
+      - NGINX_RESOLVER=127.0.0.11
     depends_on:
       backend:
         condition: service_healthy

@@ -3,7 +3,8 @@ package com.pms.backend.dto;
 public class TokenResponse {
     private String accessToken;
     private String refreshToken;
-    private String tokenType = "Bearer";
+    // OAuth2 scheme name ("Bearer"), not a credential
+    private String tokenType = "Bearer"; // nosemgrep: semgrep.hardcoded-credential
     private long expiresIn = 1800;
     private UserResponse user;
 

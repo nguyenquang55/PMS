@@ -1,0 +1,8 @@
+target/
+uploads/
+.env
+.env.*
+*.iml
+.idea/
+*.md
+.trivyignore

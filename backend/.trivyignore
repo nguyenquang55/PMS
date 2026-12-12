@@ -1,0 +1,14 @@
+# =============================================================================
+# Accepted CVE list (SRS BUS-29, CHK-SUP-06 - Should)
+#
+# Every entry MUST have, on the comment line right above it:
+#   reason=<why the risk is accepted>; approvedBy=<username>
+# and an expiry on the entry itself (Trivy native syntax "exp:YYYY-MM-DD").
+# Expired entries are ignored by Trivy and by the orchestrator.
+# =============================================================================
+
+# reason=PMS is a JSON REST API and does not use Spring XsltView; fixed only in Spring Framework 7.0.9 (major Spring Boot 4 upgrade); approvedBy=nguyenquang55
+CVE-2026-47884 exp:2027-06-30
+
+# reason=Fixed only in Spring Framework 7.0.9 (major Spring Boot 4 upgrade); PMS does not use SSE with view rendering; approvedBy=nguyenquang55
+CVE-2026-47890 exp:2027-06-30

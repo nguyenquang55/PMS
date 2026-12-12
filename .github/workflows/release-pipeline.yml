@@ -1,0 +1,230 @@
+name: release-pipeline
+run-name: release ${{ inputs.releaseId }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      releaseId:
+        description: Release Orchestrator release id (UUID)
+        required: true
+        type: string
+      gitRef:
+        description: Git ref selected by the Tech Lead (tag, branch or SHA)
+        required: true
+        type: string
+      commitSha:
+        description: Full 40-character commit SHA to build
+        required: true
+        type: string
+      rootDir:
+        description: Monorepo service root directory (backend or frontend)
+        required: false
+        type: string
+      imageRepository:
+        description: Target OCI image repository (e.g. ghcr.io/nguyenquang55/pms-backend)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-pipeline-${{ inputs.releaseId }}
+  cancel-in-progress: false
+
+env:
+  COMMIT_SHA: ${{ inputs.commitSha }}
+  ROOT_DIR: ${{ inputs.rootDir }}
+  TZ: Asia/Ho_Chi_Minh
+
+jobs:
+  build:
+    name: G1 build ${{ inputs.rootDir }} (${{ inputs.gitRef }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commitSha }}
+          fetch-depth: 0
+          lfs: false
+
+      - name: Verify checked-out commit
+        run: |
+          actual="$(git rev-parse HEAD)"
+          if [ "$actual" != "$COMMIT_SHA" ]; then
+            echo "::error::Checked out $actual but release requested $COMMIT_SHA"
+            exit 1
+          fi
+
+      - name: Validate rootDir
+        run: |
+          case "$ROOT_DIR" in
+            backend|frontend)
+              echo "Building monorepo service: $ROOT_DIR"
+              ;;
+            *)
+              echo "::error::Invalid or missing rootDir '$ROOT_DIR' (expected 'backend' or 'frontend')"
+              exit 1
+              ;;
+          esac
+
+      - name: Set up JDK 17
+        if: ${{ inputs.rootDir == 'backend' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Set up Node.js 20
+        if: ${{ inputs.rootDir == 'frontend' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: "[CHK-BLD-01] Compile"
+        working-directory: ${{ inputs.rootDir }}
+        run: |
+          case "$ROOT_DIR" in
+            backend)
+              mvn -B -ntp -DskipTests compile
+              ;;
+            frontend)
+              npm ci
+              npm run build
+              ;;
+          esac
+
+      - name: "[CHK-BLD-02] Unit Test"
+        working-directory: ${{ inputs.rootDir }}
+        run: |
+          case "$ROOT_DIR" in
+            backend)
+              mvn -B -ntp clean test
+              ;;
+            frontend)
+              npm test
+              ;;
+          esac
+
+      - name: "[CHK-BLD-03] Coverage"
+        if: ${{ inputs.rootDir == 'backend' }}
+        continue-on-error: true
+        working-directory: backend
+        run: mvn -B -ntp jacoco:check@jacoco-check
+
+      - name: "[CHK-SUP-01] Trivy Secret Scan"
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: ${{ inputs.rootDir }}
+          scanners: secret
+          exit-code: "1"
+          skip-dirs: target,node_modules,dist
+
+      - name: "[CHK-SUP-02] Trivy SCA Scan"
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: ${{ inputs.rootDir }}
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          trivyignores: ${{ inputs.rootDir }}/.trivyignore
+          exit-code: "1"
+          skip-dirs: target,node_modules,dist
+
+      - name: "[CHK-SUP-03] Semgrep SAST"
+        run: |
+          docker run --rm -v "${PWD}:/src" -w /src semgrep/semgrep:1.97.0 \
+            semgrep scan --config .semgrep/ --severity ERROR --error --metrics=off \
+            --exclude 'src/test' --exclude 'node_modules' --exclude 'dist' "${ROOT_DIR}"
+
+      - name: "[CHK-SUP-09] License Scan"
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: ${{ inputs.rootDir }}
+          scanners: license
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          skip-dirs: target,node_modules,dist
+
+      - name: "[CHK-SUP-10] Dockerfile Lint"
+        continue-on-error: true
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: ${{ inputs.rootDir }}/Dockerfile
+
+      - name: Compute image reference
+        id: image
+        env:
+          INPUT_IMAGE_REPO: ${{ inputs.imageRepository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          repo="$INPUT_IMAGE_REPO"
+          if [ -z "$repo" ]; then
+            repo="ghcr.io/${REPO_OWNER}/pms-${ROOT_DIR}"
+          fi
+          repo="$(echo "$repo" | tr '[:upper:]' '[:lower:]')"
+          tag="${COMMIT_SHA:0:7}"
+          if [ "$tag" = "latest" ] || [ "${#tag}" -ne 7 ]; then
+            echo "::error::Invalid image tag '$tag' (BUS-21)"
+            exit 1
+          fi
+          registry="${repo%%/*}"
+          echo "ref=${repo}:${tag}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "registry=${registry}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          buildkitd-config-inline: |
+            [registry."${{ steps.image.outputs.registry }}"]
+              http = ${{ vars.REGISTRY_INSECURE == 'true' }}
+              insecure = ${{ vars.REGISTRY_INSECURE == 'true' }}
+
+      - name: Log in to registry
+        if: ${{ vars.REGISTRY_INSECURE != 'true' }}
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ steps.image.outputs.registry }}
+          username: ${{ vars.REGISTRY_USERNAME || github.actor }}
+          password: ${{ secrets.REGISTRY_PASSWORD || secrets.GITHUB_TOKEN }}
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ inputs.rootDir }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.image.outputs.ref }}
+          build-args: |
+            REVISION=${{ inputs.commitSha }}
+            VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID || '337423940351-r77410qsu9b5mf8m8ldsie3cprn8ks6b.apps.googleusercontent.com' }}
+          labels: |
+            org.opencontainers.image.revision=${{ inputs.commitSha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          provenance: false
+          sbom: false
+
+      - name: Summary
+        run: |
+          {
+            echo "### Release ${{ inputs.releaseId }}"
+            echo "- Service rootDir: ${ROOT_DIR}"
+            echo "- Git ref: ${{ inputs.gitRef }}"
+            echo "- Commit: ${COMMIT_SHA}"
+            echo "- Image: ${{ steps.image.outputs.ref }}"
+          } >> "$GITHUB_STEP_SUMMARY"

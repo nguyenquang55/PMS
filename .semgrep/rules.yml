@@ -1,0 +1,29 @@
+# Repository-owned SAST rules for [CHK-SUP-03] Semgrep SAST.
+# Findings with severity ERROR fail the CI job (CHK-SUP-03 = BLOCK at G1).
+rules:
+  - id: hardcoded-credential
+    languages: [java]
+    severity: ERROR
+    message: Hard-coded credential detected; read secrets from the environment / Kubernetes Secret instead.
+    patterns:
+      - pattern: String $NAME = "...";
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(password|passwd|secret|token|apikey|api_key).*
+
+  - id: sql-string-concatenation
+    languages: [java]
+    severity: ERROR
+    message: SQL built by string concatenation; use bind parameters with JdbcTemplate.
+    pattern-either:
+      - pattern: $JDBC.query("..." + $X, ...)
+      - pattern: $JDBC.update("..." + $X, ...)
+      - pattern: $JDBC.execute("..." + $X)
+
+  - id: process-execution
+    languages: [java]
+    severity: WARNING
+    message: Runtime process execution in a web service - review for command injection.
+    pattern-either:
+      - pattern: Runtime.getRuntime().exec(...)
+      - pattern: new ProcessBuilder(...)

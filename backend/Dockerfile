@@ -1,5 +1,5 @@
 # Build stage
-FROM maven:3.9.6-eclipse-temurin-17 AS build
+FROM --platform=$BUILDPLATFORM maven:3.9.6-eclipse-temurin-17 AS build
 WORKDIR /app
 
 COPY pom.xml .
@@ -11,14 +11,23 @@ RUN mvn clean package -DskipTests
 
 # Runtime stage
 FROM eclipse-temurin:17-jre
+ARG REVISION=dev
+LABEL org.opencontainers.image.title="pms-backend" \
+      org.opencontainers.image.revision="${REVISION}"
+
+ENV REVISION=${REVISION} \
+    TZ=Asia/Ho_Chi_Minh \
+    JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -XX:+UseSerialGC -Xss512k -XX:CICompilerCount=2 -XX:TieredStopAtLevel=1 -Dspring.jmx.enabled=false -Djava.security.egd=file:/dev/./urandom -Djava.io.tmpdir=/tmp -Duser.timezone=Asia/Ho_Chi_Minh"
+
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app \
+    && mkdir -p /app/uploads/attachments \
+    && chown -R 10001:10001 /app
+
 WORKDIR /app
+COPY --from=build --chown=10001:10001 /app/target/*.jar app.jar
 
-# Ensure JVM conforms to container memory constraints (critical for Render Free Tier 512MB)
-# -XX:TieredStopAtLevel=1 and -Dspring.jmx.enabled=false speed up Spring Boot cold start on throttled 0.1 CPU
-ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -XX:+UseSerialGC -Xss512k -XX:CICompilerCount=2 -XX:TieredStopAtLevel=1 -Dspring.jmx.enabled=false -Djava.security.egd=file:/dev/./urandom"
-
-COPY --from=build /app/target/*.jar app.jar
-
+USER 10001:10001
 EXPOSE 8080
 
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]

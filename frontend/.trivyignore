@@ -1,0 +1,12 @@
+# =============================================================================
+# Accepted CVE list (SRS BUS-29, CHK-SUP-06 - Should)
+#
+# Every entry MUST have, on the comment line right above it:
+#   reason=<why the risk is accepted>; approvedBy=<username>
+# and an expiry on the entry itself (Trivy native syntax "exp:YYYY-MM-DD").
+# Expired entries are ignored by Trivy and by the orchestrator.
+# =============================================================================
+
+# Example (expired on purpose - kept as a template, no effect):
+# reason=Example entry template; approvedBy=lead1
+CVE-2023-00000 exp:2024-01-01

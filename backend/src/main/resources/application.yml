@@ -64,10 +64,20 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,info
   endpoint:
     health:
       show-details: when_authorized
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: pms-backend
+    revision: ${REVISION:dev}
 
 app:
   jwt:
