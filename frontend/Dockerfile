@@ -3,8 +3,8 @@ FROM --platform=$BUILDPLATFORM node:20-alpine AS build
 
 WORKDIR /app
 
-# Client ID Google OAuth của nhóm (giá trị công khai) - giống mặc định app.google.clientId của backend
-ARG VITE_GOOGLE_CLIENT_ID=337423940351-r77410qsu9b5mf8m8ldsie3cprn8ks6b.apps.googleusercontent.com
+# Google OAuth Client ID (public OAuth 2.0 Web Client ID) - khớp mặc định app.google.clientId của backend
+ARG VITE_GOOGLE_CLIENT_ID=119886084814-6eqjf3tlt829naldgh0af1guapq7jh9j.apps.googleusercontent.com
 ENV VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID} \
     VITE_API_BASE_URL=/api
 

@@ -56,6 +56,6 @@ Tài liệu cấu hình 2 dịch vụ monorepo (`pms-backend` và `pms-frontend`
 |---|---|---|
 | Link frontend trong email | `APP_FRONTEND_URL` (BE) | **Bắt buộc set** theo môi trường (vd `http://localhost:30087`) để không dẫn về Vercel của nhóm |
 | CORS | `CORS_ALLOWED_ORIGINS` (BE) | Set cùng URL frontend (vd `http://localhost:30087`) |
-| Google OAuth | `GOOGLE_CLIENT_ID` (BE), `VITE_GOOGLE_CLIENT_ID` (FE build-arg) | Đang dùng client ID của nhóm (`337423940351-r77410qsu9b5mf8m8ldsie3cprn8ks6b.apps.googleusercontent.com`). Cần nhờ chủ Google Cloud Console của nhóm thêm `http://localhost:30087` vào **Authorized JavaScript origins** |
+| Google OAuth | `GOOGLE_CLIENT_ID` (BE), `VITE_GOOGLE_CLIENT_ID` (FE build-arg) | Đang dùng Client ID `119886084814-6eqjf3tlt829naldgh0af1guapq7jh9j.apps.googleusercontent.com` (đã mở `http://pms-fe.13.236.94.205.nip.io`). Nếu test Google Login trên Staging, thêm `http://localhost:30086` vào **Authorized JavaScript origins** trên Google Cloud Console |
 | Brevo / Resend / SMTP | `BREVO_API_KEY`, `RESEND_API_KEY`, `SPRING_MAIL_*` | Tùy chọn — đưa qua K8s Secret nếu muốn gửi email thật |
 | MinIO / đính kèm | `MINIO_URL` | Mặc định `http://localhost:9000` → tự fallback lưu PostgreSQL + `/app/uploads/attachments` |

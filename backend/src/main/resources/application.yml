@@ -100,7 +100,7 @@ app:
   mail:
     from: ${SPRING_MAIL_FROM:${SPRING_MAIL_USERNAME:no-reply@epms.com}}
   google:
-    clientId: ${GOOGLE_CLIENT_ID:337423940351-r77410qsu9b5mf8m8ldsie3cprn8ks6b.apps.googleusercontent.com}
+    clientId: ${GOOGLE_CLIENT_ID:119886084814-6eqjf3tlt829naldgh0af1guapq7jh9j.apps.googleusercontent.com}
 
 minio:
   url: ${MINIO_URL:http://localhost:9000}
