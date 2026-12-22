@@ -9,8 +9,8 @@ RUN mvn dependency:resolve -B || true
 COPY src ./src
 RUN mvn clean package -DskipTests
 
-# Runtime stage
-FROM eclipse-temurin:17-jre
+# Shared runtime stage
+FROM eclipse-temurin:17-jre AS runtime-base
 ARG REVISION=dev
 LABEL org.opencontainers.image.title="pms-backend" \
       org.opencontainers.image.revision="${REVISION}"
@@ -25,9 +25,14 @@ RUN groupadd --system --gid 10001 app \
     && chown -R 10001:10001 /app
 
 WORKDIR /app
-COPY --from=build --chown=10001:10001 /app/target/*.jar app.jar
-
 USER 10001:10001
 EXPOSE 8080
-
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+
+# CI runtime stage: reuses JAR pre-packaged with the runner Maven cache (avoids Maven Central 429 in buildx)
+FROM runtime-base AS runtime-ci
+COPY --chown=10001:10001 target/*.jar app.jar
+
+# Default final stage for standalone local builds (docker build ./backend)
+FROM runtime-base AS runtime
+COPY --from=build --chown=10001:10001 /app/target/*.jar app.jar
